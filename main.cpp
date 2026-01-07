@@ -330,6 +330,173 @@ public:
         
         return true;
     }
+
+    // Generate all possible moves for a piece at given position
+    vector<pair<int, int>> getPossibleMoves(int fromRow, int fromCol) const {
+        vector<pair<int, int>> moves;
+        
+        for (int toRow = 0; toRow < 8; toRow++) {
+            for (int toCol = 0; toCol < 8; toCol++) {
+                if (isValidMove(fromRow, fromCol, toRow, toCol)) {
+                    moves.push_back(make_pair(toRow, toCol));
+                }
+            }
+        }
+        
+        return moves;
+    }
+    
+    // Get all possible moves for the current player
+    vector<pair<pair<int, int>, pair<int, int>>> getAllPossibleMoves(Color color) const {
+        vector<pair<pair<int, int>, pair<int, int>>> allMoves;
+        
+        for (int fromRow = 0; fromRow < 8; fromRow++) {
+            for (int fromCol = 0; fromCol < 8; fromCol++) {
+                Piece piece = board[fromRow][fromCol];
+                
+                if (piece.color == color && !piece.isEmpty()) {
+                    vector<pair<int, int>> moves = getPossibleMoves(fromRow, fromCol);
+                    
+                    for (const auto& move : moves) {
+                        allMoves.push_back(make_pair(make_pair(fromRow, fromCol), move));
+                    }
+                }
+            }
+        }
+        
+        return allMoves;
+    }
+    
+    // Check if the current player is in checkmate
+    bool isCheckmate(Color color) const {
+        // Must be in check to be checkmate
+        if (!isInCheck(color)) return false;
+        
+        // If there are any legal moves, it's not checkmate
+        vector<pair<pair<int, int>, pair<int, int>>> moves = getAllPossibleMoves(color);
+        return moves.empty();
+    }
+    
+    // Check if the current player is in stalemate
+    bool isStalemate(Color color) const {
+        // Must NOT be in check to be stalemate
+        if (isInCheck(color)) return false;
+        
+        // If there are no legal moves, it's stalemate
+        vector<pair<pair<int, int>, pair<int, int>>> moves = getAllPossibleMoves(color);
+        return moves.empty();
+    }
+    
+    // Check if the game is over and determine result
+    int checkGameStatus() const {
+        if (isCheckmate(currentPlayer)) {
+            return (currentPlayer == WHITE) ? 2 : 1;  // 1 = White wins, 2 = Black wins
+        }
+        if (isStalemate(currentPlayer)) {
+            return 3;  // Draw by stalemate
+        }
+        return 0;  // Game continues
+    }
+    
+    // Enhanced move function with game over detection
+    bool makeMove(const string& from, const string& to) {
+        pair<int, int> fromPos = notationToIndices(from);
+        pair<int, int> toPos = notationToIndices(to);
+        
+        if (fromPos.first == -1 || toPos.first == -1) {
+            cout << "Invalid notation! Use format like 'e2' or 'e4'" << endl;
+            return false;
+        }
+        
+        int fromRow = fromPos.first, fromCol = fromPos.second;
+        int toRow = toPos.first, toCol = toPos.second;
+        
+        Piece movingPiece = board[fromRow][fromCol];
+        
+        // Basic checks
+        if (movingPiece.isEmpty()) {
+            cout << "No piece at " << from << "!" << endl;
+            return false;
+        }
+        
+        if (movingPiece.color != currentPlayer) {
+            cout << "That's not your piece!" << endl;
+            return false;
+        }
+        
+        // Full move validation
+        if (!isValidMove(fromRow, fromCol, toRow, toCol)) {
+            cout << "Invalid move! " << from << " to " << to << " is not legal." << endl;
+            return false;
+        }
+        
+        // Show what piece was captured
+        Piece capturedPiece = board[toRow][toCol];
+        if (!capturedPiece.isEmpty()) {
+            cout << "Captured " << capturedPiece.getSymbol() << "!" << endl;
+        }
+        
+        // Make the move
+        board[toRow][toCol] = movingPiece;
+        board[fromRow][fromCol] = Piece();
+        
+        cout << "Move: " << from << " to " << to << endl;
+        
+        // Switch players
+        currentPlayer = (currentPlayer == WHITE) ? BLACK : WHITE;
+        
+        // Check game status
+        if (isInCheck(currentPlayer)) {
+            cout << (currentPlayer == WHITE ? "White" : "Black") << " is in check!" << endl;
+        }
+        
+        return true;
+    }
+    
+    // Enhanced play function with game completion
+    void play() {
+        string from, to;
+        
+        while (true) {
+            display();
+            
+            // Check for game over conditions
+            int gameStatus = checkGameStatus();
+            if (gameStatus != 0) {
+                cout << "=== GAME OVER ===" << endl;
+                if (gameStatus == 1) {
+                    cout << "🏆 WHITE WINS BY CHECKMATE! 🏆" << endl;
+                } else if (gameStatus == 2) {
+                    cout << "🏆 BLACK WINS BY CHECKMATE! 🏆" << endl;
+                } else if (gameStatus == 3) {
+                    cout << "🤝 DRAW BY STALEMATE! 🤝" << endl;
+                }
+                break;
+            }
+            
+            cout << (currentPlayer == WHITE ? "White" : "Black") << "'s turn." << endl;
+            cout << "Enter move (e.g., 'e2 e4') or 'quit': ";
+            cin >> from;
+            
+            if (from == "quit") {
+                cout << "Thanks for playing!" << endl;
+                break;
+            }
+            
+            if (from == "help") {
+                cout << "\n=== HELP ===" << endl;
+                cout << "• Use chess notation: a1-h8" << endl;
+                cout << "• White pieces: PRNBQK" << endl;
+                cout << "• Black pieces: prnbqk" << endl;
+                cout << "• Example moves: 'e2 e4', 'g1 f3'" << endl;
+                cout << "• Type 'quit' to exit" << endl << endl;
+                continue;
+            }
+            
+            cin >> to;
+            makeMove(from, to);
+        }
+    }
     
     void play() {
         string from, to;
@@ -349,12 +516,15 @@ public:
 };
 
 int main() {
-    cout << "Welcome to Chess!" << endl;
-    cout << "Use algebraic notation: a1-h8" << endl;
-    cout << "White pieces: PRNBQK, Black pieces: prnbqk" << endl << endl;
+    cout << "🏁 Welcome to Chess! 🏁" << endl;
+    cout << "=====================================" << endl;
+    cout << "Features: Full move validation, check/checkmate detection" << endl;
+    cout << "Type 'help' during play for instructions" << endl;
+    cout << "Use algebraic notation (e.g., 'e2 e4')" << endl << endl;
     
     ChessBoard game;
     game.play();
     
+    cout << "\nThanks for playing this complete chess implementation!" << endl;
     return 0;
 }
