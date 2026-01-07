@@ -108,7 +108,185 @@ public:
         return board[row][col];
     }
     
-    // Basic move function (without validation for now)
+    // Check if a square is under attack by the opposing color
+    bool isSquareAttacked(int row, int col, Color attackingColor) const {
+        // Check all pieces of the attacking color to see if they can attack this square
+        for (int i = 0; i < 8; i++) {
+            for (int j = 0; j < 8; j++) {
+                Piece piece = board[i][j];
+                if (piece.color == attackingColor && !piece.isEmpty()) {
+                    if (isValidMoveIgnoringCheck(i, j, row, col)) {
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
+    }
+    
+    // Validate pawn moves (most complex piece due to special rules)
+    bool isValidPawnMove(int fromRow, int fromCol, int toRow, int toCol) const {
+        Piece pawn = board[fromRow][fromCol];
+        int direction = (pawn.color == WHITE) ? -1 : 1;  // White moves up (-), Black moves down (+)
+        int startRow = (pawn.color == WHITE) ? 6 : 1;
+        
+        // Forward move (1 or 2 squares)
+        if (fromCol == toCol) {
+            // One square forward
+            if (toRow == fromRow + direction && board[toRow][toCol].isEmpty()) {
+                return true;
+            }
+            // Two squares forward from starting position
+            if (fromRow == startRow && toRow == fromRow + 2 * direction && 
+                board[toRow][toCol].isEmpty() && board[fromRow + direction][fromCol].isEmpty()) {
+                return true;
+            }
+        }
+        // Diagonal capture
+        else if (abs(fromCol - toCol) == 1 && toRow == fromRow + direction) {
+            if (!board[toRow][toCol].isEmpty() && board[toRow][toCol].color != pawn.color) {
+                return true;
+            }
+        }
+        
+        return false;
+    }
+    
+    // Validate rook moves (horizontal and vertical lines)
+    bool isValidRookMove(int fromRow, int fromCol, int toRow, int toCol) const {
+        // Must move in straight line (same row or same column)
+        if (fromRow != toRow && fromCol != toCol) return false;
+        
+        // Check if path is clear
+        int rowStep = (toRow > fromRow) ? 1 : (toRow < fromRow) ? -1 : 0;
+        int colStep = (toCol > fromCol) ? 1 : (toCol < fromCol) ? -1 : 0;
+        
+        int currentRow = fromRow + rowStep;
+        int currentCol = fromCol + colStep;
+        
+        while (currentRow != toRow || currentCol != toCol) {
+            if (!board[currentRow][currentCol].isEmpty()) return false;
+            currentRow += rowStep;
+            currentCol += colStep;
+        }
+        
+        return true;
+    }
+    
+    // Validate knight moves (L-shaped: 2+1 or 1+2)
+    bool isValidKnightMove(int fromRow, int fromCol, int toRow, int toCol) const {
+        int rowDiff = abs(toRow - fromRow);
+        int colDiff = abs(toCol - fromCol);
+        
+        // Knight moves in L-shape: (2,1) or (1,2)
+        return (rowDiff == 2 && colDiff == 1) || (rowDiff == 1 && colDiff == 2);
+    }
+    
+    // Validate bishop moves (diagonal lines)
+    bool isValidBishopMove(int fromRow, int fromCol, int toRow, int toCol) const {
+        // Must move diagonally (same distance horizontally and vertically)
+        if (abs(toRow - fromRow) != abs(toCol - fromCol)) return false;
+        
+        // Check if diagonal path is clear
+        int rowStep = (toRow > fromRow) ? 1 : -1;
+        int colStep = (toCol > fromCol) ? 1 : -1;
+        
+        int currentRow = fromRow + rowStep;
+        int currentCol = fromCol + colStep;
+        
+        while (currentRow != toRow && currentCol != toCol) {
+            if (!board[currentRow][currentCol].isEmpty()) return false;
+            currentRow += rowStep;
+            currentCol += colStep;
+        }
+        
+        return true;
+    }
+    
+    // Validate queen moves (combines rook + bishop)
+    bool isValidQueenMove(int fromRow, int fromCol, int toRow, int toCol) const {
+        return isValidRookMove(fromRow, fromCol, toRow, toCol) || 
+               isValidBishopMove(fromRow, fromCol, toRow, toCol);
+    }
+    
+    // Validate king moves (one square in any direction)
+    bool isValidKingMove(int fromRow, int fromCol, int toRow, int toCol) const {
+        int rowDiff = abs(toRow - fromRow);
+        int colDiff = abs(toCol - fromCol);
+        
+        // King moves one square in any direction
+        return rowDiff <= 1 && colDiff <= 1 && (rowDiff != 0 || colDiff != 0);
+    }
+    
+    // Master move validation function (ignoring check for now)
+    bool isValidMoveIgnoringCheck(int fromRow, int fromCol, int toRow, int toCol) const {
+        Piece movingPiece = board[fromRow][fromCol];
+        Piece targetPiece = board[toRow][toCol];
+        
+        // Can't capture your own pieces
+        if (!targetPiece.isEmpty() && targetPiece.color == movingPiece.color) {
+            return false;
+        }
+        
+        // Validate move based on piece type
+        switch (movingPiece.type) {
+            case PAWN:   return isValidPawnMove(fromRow, fromCol, toRow, toCol);
+            case ROOK:   return isValidRookMove(fromRow, fromCol, toRow, toCol);
+            case KNIGHT: return isValidKnightMove(fromRow, fromCol, toRow, toCol);
+            case BISHOP: return isValidBishopMove(fromRow, fromCol, toRow, toCol);
+            case QUEEN:  return isValidQueenMove(fromRow, fromCol, toRow, toCol);
+            case KING:   return isValidKingMove(fromRow, fromCol, toRow, toCol);
+            default:     return false;
+        }
+    }
+    
+    // Find king position for check detection
+    pair<int, int> findKing(Color color) const {
+        for (int i = 0; i < 8; i++) {
+            for (int j = 0; j < 8; j++) {
+                Piece piece = board[i][j];
+                if (piece.type == KING && piece.color == color) {
+                    return make_pair(i, j);
+                }
+            }
+        }
+        return make_pair(-1, -1);  // Should never happen in valid game
+    }
+    
+    // Check if the current player's king is in check
+    bool isInCheck(Color color) const {
+        pair<int, int> kingPos = findKing(color);
+        if (kingPos.first == -1) return false;
+        
+        Color enemyColor = (color == WHITE) ? BLACK : WHITE;
+        return isSquareAttacked(kingPos.first, kingPos.second, enemyColor);
+    }
+    
+    // Complete move validation including check rules
+    bool isValidMove(int fromRow, int fromCol, int toRow, int toCol) const {
+        // Basic move validation first
+        if (!isValidMoveIgnoringCheck(fromRow, fromCol, toRow, toCol)) {
+            return false;
+        }
+        
+        // Simulate the move to check if it leaves king in check
+        Piece movingPiece = board[fromRow][fromCol];
+        Piece capturedPiece = board[toRow][toCol];
+        
+        // Make temporary move
+        ChessBoard tempBoard = *this;
+        tempBoard.board[toRow][toCol] = movingPiece;
+        tempBoard.board[fromRow][fromCol] = Piece();
+        
+        // Check if this move leaves own king in check
+        if (tempBoard.isInCheck(movingPiece.color)) {
+            return false;
+        }
+        
+        return true;
+    }
+    
+    // Enhanced makeMove with full validation
     bool makeMove(const string& from, const string& to) {
         pair<int, int> fromPos = notationToIndices(from);
         pair<int, int> toPos = notationToIndices(to);
@@ -134,12 +312,21 @@ public:
             return false;
         }
         
-        // Make the move (validation coming in next step)
+        // Full move validation
+        if (!isValidMove(fromRow, fromCol, toRow, toCol)) {
+            cout << "Invalid move!" << endl;
+            return false;
+        }
+        
+        // Make the move
         board[toRow][toCol] = movingPiece;
         board[fromRow][fromCol] = Piece();
         
-        // Switch players
+        // Check if opponent is now in check
         currentPlayer = (currentPlayer == WHITE) ? BLACK : WHITE;
+        if (isInCheck(currentPlayer)) {
+            cout << "Check!" << endl;
+        }
         
         return true;
     }
